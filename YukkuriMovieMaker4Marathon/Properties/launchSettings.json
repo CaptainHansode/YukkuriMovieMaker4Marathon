@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "YukkuriMovieMaker4Marathon": {
+      "commandName": "Project"
+    },
+    "プロファイル 1": {
+      "commandName": "Executable",
+      "executablePath": "D:\\Projects\\YukkuriSet\\YukkuriMovieMaker_v4\\YukkuriMovieMaker.exe"
+    }
+  }
+}
