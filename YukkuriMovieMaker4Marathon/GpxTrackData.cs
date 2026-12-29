@@ -4,18 +4,33 @@ using System.Xml.Linq;
 
 namespace YukkuriMovieMaker4Marathon;
 
-public readonly record struct GpxPoint(double ElapsedSeconds, double CumulativeKm);
+public readonly record struct GpxPoint(
+    double ElapsedSeconds,
+    double CumulativeKm,
+    DateTimeOffset Time,
+    double Lat,
+    double Lon);
 
 public readonly record struct GpxEvaluationResult(
     double TargetSeconds,
     double MatchedElapsedSeconds,
-    double DisplayDistanceKm);
+    double DisplayDistanceKm,
+    DateTimeOffset MatchedTime,
+    int MatchedIndex);
+
+public readonly record struct GpxDistanceMarker(
+    double DistanceKm,
+    string Label,
+    double Lat,
+    double Lon);
 
 public sealed class GpxTrackData
 {
     private readonly List<GpxPoint> _points;
 
     public bool HasData => _points.Count > 0;
+
+    public IReadOnlyList<GpxPoint> Points => _points;
 
     private GpxTrackData(List<GpxPoint> points)
     {
@@ -62,13 +77,13 @@ public sealed class GpxTrackData
         var originTime = raw[0].Time;
         double totalKm = 0.0;
 
-        points.Add(new GpxPoint(0.0, 0.0));
+        points.Add(new GpxPoint(0.0, 0.0, originTime, raw[0].Lat, raw[0].Lon));
 
         for (int i = 1; i < raw.Count; i++)
         {
             totalKm += HaversineKm(raw[i - 1].Lat, raw[i - 1].Lon, raw[i].Lat, raw[i].Lon);
             double elapsed = (raw[i].Time - originTime).TotalSeconds;
-            points.Add(new GpxPoint(elapsed, totalKm));
+            points.Add(new GpxPoint(elapsed, totalKm, raw[i].Time, raw[i].Lat, raw[i].Lon));
         }
 
         return new GpxTrackData(points);
@@ -82,29 +97,41 @@ public sealed class GpxTrackData
         double endTimeSeconds,
         double startDistanceKm)
     {
-        if (!HasData || durationFrames <= 0 || fps <= 0)
-            return new GpxEvaluationResult(startTimeSeconds, startTimeSeconds, startDistanceKm);
+        if (!HasData)
+            return new GpxEvaluationResult(startTimeSeconds, startTimeSeconds, startDistanceKm, DateTimeOffset.MinValue, -1);
+
+        int startIndex = FindNearestIndex(startTimeSeconds);
+
+        if (durationFrames <= 0 || fps <= 0)
+        {
+            var sp = _points[startIndex];
+            return new GpxEvaluationResult(startTimeSeconds, sp.ElapsedSeconds, startDistanceKm, sp.Time, startIndex);
+        }
 
         double stepFrame = Math.Floor(Math.Max(0, currentFrame) / fps) * fps;
         double ratio = Math.Clamp(stepFrame / durationFrames, 0.0, 1.0);
         double targetSeconds = startTimeSeconds + (endTimeSeconds - startTimeSeconds) * ratio;
 
-        var startPoint = FindNearest(startTimeSeconds);
-        var currentPoint = FindNearest(targetSeconds);
+        int currentIndex = FindNearestIndex(targetSeconds);
+        var startPoint = _points[startIndex];
+        var currentPoint = _points[currentIndex];
 
         // パターンA: 開始時刻地点のGPX距離を基準(0)にし、進んだ差分を開始距離へ加算
         double displayKm = startDistanceKm + (currentPoint.CumulativeKm - startPoint.CumulativeKm);
 
-        return new GpxEvaluationResult(targetSeconds, currentPoint.ElapsedSeconds, displayKm);
+        return new GpxEvaluationResult(targetSeconds, currentPoint.ElapsedSeconds, displayKm, currentPoint.Time, currentIndex);
     }
 
     public GpxPoint FindNearest(double targetSeconds)
+        => _points[FindNearestIndex(targetSeconds)];
+
+    public int FindNearestIndex(double targetSeconds)
     {
         if (_points.Count == 1 || targetSeconds <= _points[0].ElapsedSeconds)
-            return _points[0];
+            return 0;
 
         if (targetSeconds >= _points[^1].ElapsedSeconds)
-            return _points[^1];
+            return _points.Count - 1;
 
         int lo = 0;
         int hi = _points.Count - 1;
@@ -119,19 +146,64 @@ public sealed class GpxTrackData
             else if (val > targetSeconds)
                 hi = mid - 1;
             else
-                return _points[mid];
+                return mid;
         }
 
         var prev = _points[lo - 1];
         var next = _points[lo];
         return Math.Abs(targetSeconds - prev.ElapsedSeconds) <= Math.Abs(next.ElapsedSeconds - targetSeconds)
-            ? prev
-            : next;
+            ? lo - 1
+            : lo;
     }
 
     /// <summary>
-    /// "HH:mm:ss" / "mm:ss" / 秒数（24時間超も対応）を秒に変換
+    /// パターンAのオフセット後の距離基準で、指定間隔ごとの距離マーカー座標を線形補間で求める
     /// </summary>
+    public List<GpxDistanceMarker> GetDistanceMarkers(double intervalKm, double startTimeSeconds, double startDistanceKm)
+    {
+        var markers = new List<GpxDistanceMarker>();
+        if (!HasData || _points.Count < 2 || intervalKm <= 0.0)
+            return markers;
+
+        var startPoint = FindNearest(startTimeSeconds);
+        double offset = startDistanceKm - startPoint.CumulativeKm;
+        double firstDisplayKm = _points[0].CumulativeKm + offset;
+
+        int step = Math.Max(1, (int)Math.Floor(firstDisplayKm / intervalKm) + 1);
+        double nextTargetKm = step * intervalKm;
+
+        for (int i = 1; i < _points.Count; i++)
+        {
+            var prev = _points[i - 1];
+            var curr = _points[i];
+            double prevKm = prev.CumulativeKm + offset;
+            double currKm = curr.CumulativeKm + offset;
+
+            if (currKm <= prevKm)
+                continue;
+
+            while (nextTargetKm <= currKm)
+            {
+                if (nextTargetKm >= prevKm)
+                {
+                    double t = Math.Clamp((nextTargetKm - prevKm) / (currKm - prevKm), 0.0, 1.0);
+                    double lat = prev.Lat + (curr.Lat - prev.Lat) * t;
+                    double lon = prev.Lon + (curr.Lon - prev.Lon) * t;
+                    string label = Math.Abs(nextTargetKm - Math.Round(nextTargetKm)) < 1e-6
+                        ? ((int)Math.Round(nextTargetKm)).ToString(CultureInfo.InvariantCulture)
+                        : nextTargetKm.ToString("0.#", CultureInfo.InvariantCulture);
+
+                    markers.Add(new GpxDistanceMarker(nextTargetKm, label, lat, lon));
+                }
+
+                step++;
+                nextTargetKm = step * intervalKm;
+            }
+        }
+
+        return markers;
+    }
+
     public static double ParseTimeSeconds(string? text, double fallback = 0.0)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -160,6 +232,23 @@ public sealed class GpxTrackData
     {
         var ts = TimeSpan.FromSeconds(Math.Round(Math.Max(0.0, seconds)));
         return $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}";
+    }
+
+    public static string FormatRealTime(DateTimeOffset utcTime, string? format = "HH:mm:ss")
+    {
+        if (utcTime == DateTimeOffset.MinValue)
+            return "--:--:--";
+
+        var local = utcTime.ToLocalTime();
+        var fmt = string.IsNullOrWhiteSpace(format) ? "HH:mm:ss" : format.Trim();
+        try
+        {
+            return local.ToString(fmt, CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            return local.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        }
     }
 
     public static string FormatDistance(double km, int decimals, string unit)

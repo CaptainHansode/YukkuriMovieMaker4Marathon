@@ -6,7 +6,6 @@ using YukkuriMovieMaker.Exo;
 using YukkuriMovieMaker.Player.Video;
 using YukkuriMovieMaker.Plugin.Shape;
 using YukkuriMovieMaker.Project;
-using YukkuriMovieMaker.Settings;
 
 namespace YukkuriMovieMaker4Marathon;
 
@@ -17,6 +16,9 @@ public enum GpxDisplayMode
 
     [Display(Name = "距離")]
     Distance,
+
+    [Display(Name = "実時刻")]
+    RealTime,
 }
 
 public enum GpxTextAlign
@@ -31,6 +33,30 @@ public enum GpxTextAlign
     Right,
 }
 
+public enum GpxTextDecoration
+{
+    [Display(Name = "なし")]
+    None,
+
+    [Display(Name = "影")]
+    Shadow,
+
+    [Display(Name = "影（薄）")]
+    ShadowLight,
+
+    [Display(Name = "丸縁取り")]
+    RoundBorder,
+
+    [Display(Name = "丸縁取り（薄）")]
+    RoundBorderLight,
+
+    [Display(Name = "角縁取り")]
+    SquareBorder,
+
+    [Display(Name = "角縁取り（薄）")]
+    SquareBorderLight,
+}
+
 public sealed class GpxOverlayShapeParameter : ShapeParameterBase
 {
     private string _gpxFilePath = string.Empty;
@@ -38,11 +64,15 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
     private string _startTimeText = "0:00:00";
     private string _endTimeText = "1:00:00";
     private double _startDistanceKm = 0.0;
+    private string _realTimeFormat = "HH:mm:ss";
     private int _distanceDecimals = 1;
     private string _distanceUnit = "Km";
 
     private string _fontName = "Yu Gothic UI";
     private Color _fontColor = Colors.White;
+    private GpxTextDecoration _textDecoration = GpxTextDecoration.None;
+    private Color _decorationColor = Colors.Black;
+    private double _decorationWidth = 6.0;
     private bool _isBold = true;
     private bool _isItalic;
     private bool _isUnderline;
@@ -71,6 +101,10 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
     [Range(0.0, 1000.0)]
     public double StartDistanceKm { get => _startDistanceKm; set => Set(ref _startDistanceKm, value); }
 
+    [Display(GroupName = "時刻表示", Name = "実時刻フォーマット", Description = "例: HH:mm:ss / H:mm:ss / HH:mm")]
+    [TextEditor(AcceptsReturn = false)]
+    public string RealTimeFormat { get => _realTimeFormat; set => Set(ref _realTimeFormat, value); }
+
     [Display(GroupName = "距離表示", Name = "小数桁数")]
     [TextBoxSlider("F0", "桁", 0, 3)]
     [Range(0, 3)]
@@ -91,6 +125,19 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
     [Display(GroupName = "テキスト", Name = "文字色")]
     [ColorPicker]
     public Color FontColor { get => _fontColor; set => Set(ref _fontColor, value); }
+
+    [Display(GroupName = "テキスト", Name = "装飾")]
+    [EnumComboBox]
+    public GpxTextDecoration TextDecoration { get => _textDecoration; set => Set(ref _textDecoration, value); }
+
+    [Display(GroupName = "テキスト", Name = "装飾色")]
+    [ColorPicker]
+    public Color DecorationColor { get => _decorationColor; set => Set(ref _decorationColor, value); }
+
+    [Display(GroupName = "テキスト", Name = "装飾の太さ", Description = "縁取りの太さ / 影のずれ幅")]
+    [TextBoxSlider("F1", "px", 0.5, 20.0)]
+    [Range(0.0, 50.0)]
+    public double DecorationWidth { get => _decorationWidth; set => Set(ref _decorationWidth, value); }
 
     [Display(GroupName = "テキスト", Name = "太字")]
     [ToggleSlider]
@@ -150,11 +197,15 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
         public string StartTimeText { get; set; } = "0:00:00";
         public string EndTimeText { get; set; } = "1:00:00";
         public double StartDistanceKm { get; set; }
+        public string RealTimeFormat { get; set; } = "HH:mm:ss";
         public int DistanceDecimals { get; set; } = 1;
         public string DistanceUnit { get; set; } = "Km";
         public string FontName { get; set; } = "Yu Gothic UI";
         public Animation FontSize { get; set; } = new(96.0, 1.0, 1000.0);
         public Color FontColor { get; set; } = Colors.White;
+        public GpxTextDecoration TextDecoration { get; set; }
+        public Color DecorationColor { get; set; } = Colors.Black;
+        public double DecorationWidth { get; set; } = 6.0;
         public bool IsBold { get; set; } = true;
         public bool IsItalic { get; set; }
         public bool IsUnderline { get; set; }
@@ -171,11 +222,15 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
             StartTimeText = p.StartTimeText;
             EndTimeText = p.EndTimeText;
             StartDistanceKm = p.StartDistanceKm;
+            RealTimeFormat = p.RealTimeFormat;
             DistanceDecimals = p.DistanceDecimals;
             DistanceUnit = p.DistanceUnit;
             FontName = p.FontName;
             FontSize.CopyFrom(p.FontSize);
             FontColor = p.FontColor;
+            TextDecoration = p.TextDecoration;
+            DecorationColor = p.DecorationColor;
+            DecorationWidth = p.DecorationWidth;
             IsBold = p.IsBold;
             IsItalic = p.IsItalic;
             IsUnderline = p.IsUnderline;
@@ -191,11 +246,15 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
             p.StartTimeText = StartTimeText;
             p.EndTimeText = EndTimeText;
             p.StartDistanceKm = StartDistanceKm;
+            p.RealTimeFormat = RealTimeFormat;
             p.DistanceDecimals = DistanceDecimals;
             p.DistanceUnit = DistanceUnit;
             p.FontName = FontName;
             p.FontSize.CopyFrom(FontSize);
             p.FontColor = FontColor;
+            p.TextDecoration = TextDecoration;
+            p.DecorationColor = DecorationColor;
+            p.DecorationWidth = DecorationWidth;
             p.IsBold = IsBold;
             p.IsItalic = IsItalic;
             p.IsUnderline = IsUnderline;
