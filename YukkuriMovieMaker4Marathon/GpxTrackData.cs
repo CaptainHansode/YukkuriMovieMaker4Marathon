@@ -95,7 +95,8 @@ public sealed class GpxTrackData
         double fps,
         double startTimeSeconds,
         double endTimeSeconds,
-        double startDistanceKm)
+        double startDistanceKm,
+        bool useGpxDistance = false)
     {
         if (!HasData)
             return new GpxEvaluationResult(startTimeSeconds, startTimeSeconds, startDistanceKm, DateTimeOffset.MinValue, -1);
@@ -105,7 +106,8 @@ public sealed class GpxTrackData
         if (durationFrames <= 0 || fps <= 0)
         {
             var sp = _points[startIndex];
-            return new GpxEvaluationResult(startTimeSeconds, sp.ElapsedSeconds, startDistanceKm, sp.Time, startIndex);
+            double initialKm = useGpxDistance ? sp.CumulativeKm : startDistanceKm;
+            return new GpxEvaluationResult(startTimeSeconds, sp.ElapsedSeconds, initialKm, sp.Time, startIndex);
         }
 
         double stepFrame = Math.Floor(Math.Max(0, currentFrame) / fps) * fps;
@@ -116,8 +118,11 @@ public sealed class GpxTrackData
         var startPoint = _points[startIndex];
         var currentPoint = _points[currentIndex];
 
-        // パターンA: 開始時刻地点のGPX距離を基準(0)にし、進んだ差分を開始距離へ加算
-        double displayKm = startDistanceKm + (currentPoint.CumulativeKm - startPoint.CumulativeKm);
+        // オン時は計測時間に対応するGPXの累積距離をそのまま使用
+        // オフ時はパターンA（開始時刻地点のGPX距離を基準にし、差分を開始距離へ加算）
+        double displayKm = useGpxDistance
+            ? currentPoint.CumulativeKm
+            : startDistanceKm + (currentPoint.CumulativeKm - startPoint.CumulativeKm);
 
         return new GpxEvaluationResult(targetSeconds, currentPoint.ElapsedSeconds, displayKm, currentPoint.Time, currentIndex);
     }
@@ -159,14 +164,18 @@ public sealed class GpxTrackData
     /// <summary>
     /// パターンAのオフセット後の距離基準で、指定間隔ごとの距離マーカー座標を線形補間で求める
     /// </summary>
-    public List<GpxDistanceMarker> GetDistanceMarkers(double intervalKm, double startTimeSeconds, double startDistanceKm)
+    public List<GpxDistanceMarker> GetDistanceMarkers(
+    double intervalKm,
+    double startTimeSeconds,
+    double startDistanceKm,
+    bool useGpxDistance = false)
     {
         var markers = new List<GpxDistanceMarker>();
         if (!HasData || _points.Count < 2 || intervalKm <= 0.0)
             return markers;
 
         var startPoint = FindNearest(startTimeSeconds);
-        double offset = startDistanceKm - startPoint.CumulativeKm;
+        double offset = useGpxDistance ? 0.0 : startDistanceKm - startPoint.CumulativeKm;
         double firstDisplayKm = _points[0].CumulativeKm + offset;
 
         int step = Math.Max(1, (int)Math.Floor(firstDisplayKm / intervalKm) + 1);
@@ -199,6 +208,61 @@ public sealed class GpxTrackData
                 step++;
                 nextTargetKm = step * intervalKm;
             }
+        }
+
+        return markers;
+    }
+
+    /// <summary>
+    /// スタート／エンドタイムや開始距離のオフセットを使わず、
+    /// コース全体（先頭〜末尾）に対して距離マーカー座標を算出する。
+    /// markerTotalDistanceKm が 0 より大きい場合はその総距離をコース全体長に比例配分し、
+    /// 0 の場合は GPX 全体の累積距離を基準にする。
+    /// </summary>
+    public List<GpxDistanceMarker> GetDistanceMarkersByTotalDistance(
+        double intervalKm,
+        double markerTotalDistanceKm)
+    {
+        var markers = new List<GpxDistanceMarker>();
+        if (!HasData || _points.Count < 2 || intervalKm <= 0.0)
+            return markers;
+
+        double trackTotalKm = _points[^1].CumulativeKm;
+        if (!double.IsFinite(trackTotalKm) || trackTotalKm <= 0.0)
+            return markers;
+
+        bool useCustomTotal = markerTotalDistanceKm > 0.0;
+        double effectiveTotalKm = useCustomTotal ? markerTotalDistanceKm : trackTotalKm;
+
+        int maxStep = (int)Math.Floor((effectiveTotalKm + 1e-9) / intervalKm);
+        if (maxStep < 1)
+            return markers;
+
+        int segIndex = 1;
+        for (int step = 1; step <= maxStep; step++)
+        {
+            double labelKm = step * intervalKm;
+            double targetTrackKm = useCustomTotal
+                ? trackTotalKm * (labelKm / markerTotalDistanceKm)
+                : labelKm;
+
+            while (segIndex < _points.Count - 1 && _points[segIndex].CumulativeKm < targetTrackKm)
+                segIndex++;
+
+            var prev = _points[segIndex - 1];
+            var curr = _points[segIndex];
+            double segLen = curr.CumulativeKm - prev.CumulativeKm;
+            double t = segLen > 0.0
+                ? Math.Clamp((targetTrackKm - prev.CumulativeKm) / segLen, 0.0, 1.0)
+                : 0.0;
+
+            double lat = prev.Lat + (curr.Lat - prev.Lat) * t;
+            double lon = prev.Lon + (curr.Lon - prev.Lon) * t;
+            string label = Math.Abs(labelKm - Math.Round(labelKm)) < 1e-6
+                ? ((int)Math.Round(labelKm)).ToString(CultureInfo.InvariantCulture)
+                : labelKm.ToString("0.#", CultureInfo.InvariantCulture);
+
+            markers.Add(new GpxDistanceMarker(labelKm, label, lat, lon));
         }
 
         return markers;

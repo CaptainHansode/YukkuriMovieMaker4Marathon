@@ -64,6 +64,7 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
     private string _startTimeText = "0:00:00";
     private string _endTimeText = "1:00:00";
     private double _startDistanceKm = 0.0;
+    private bool _useGpxStartDistance = false;
     private string _realTimeFormat = "HH:mm:ss";
     private int _distanceDecimals = 1;
     private string _distanceUnit = "Km";
@@ -100,6 +101,10 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
     [TextBoxSlider("F2", "km", 0.0, 100.0)]
     [Range(0.0, 1000.0)]
     public double StartDistanceKm { get => _startDistanceKm; set => Set(ref _startDistanceKm, value); }
+
+    [Display(GroupName = "GPX・同期", Name = "GPXより取得する", Description = "オンの場合、開始距離の値を無視して計測時間に対応するGPXの累積距離を自動表示します")]
+    [ToggleSlider]
+    public bool UseGpxStartDistance { get => _useGpxStartDistance; set => Set(ref _useGpxStartDistance, value); }
 
     [Display(GroupName = "時刻表示", Name = "実時刻フォーマット", Description = "例: HH:mm:ss / H:mm:ss / HH:mm")]
     [TextEditor(AcceptsReturn = false)]
@@ -212,6 +217,8 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
         public bool IsStrikethrough { get; set; }
         public GpxTextAlign TextAlign { get; set; } = GpxTextAlign.Right;
         public double LayoutWidth { get; set; } = 500.0;
+        // プロパティ一覧
+        public bool UseGpxStartDistance { get; set; }
 
         public SharedData() { }
 
@@ -237,6 +244,7 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
             IsStrikethrough = p.IsStrikethrough;
             TextAlign = p.TextAlign;
             LayoutWidth = p.LayoutWidth;
+            UseGpxStartDistance = p.UseGpxStartDistance;
         }
 
         public void CopyTo(GpxOverlayShapeParameter p)
@@ -261,6 +269,7 @@ public sealed class GpxOverlayShapeParameter : ShapeParameterBase
             p.IsStrikethrough = IsStrikethrough;
             p.TextAlign = TextAlign;
             p.LayoutWidth = LayoutWidth;
+            p.UseGpxStartDistance = UseGpxStartDistance;
         }
     }
 }

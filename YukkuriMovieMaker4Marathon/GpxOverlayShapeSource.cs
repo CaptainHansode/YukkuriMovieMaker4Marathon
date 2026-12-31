@@ -111,7 +111,7 @@ public sealed class GpxOverlayShapeSource : IShapeSource
 
         double startSec = GpxTrackData.ParseTimeSeconds(_param.StartTimeText, 0.0);
         double endSec = GpxTrackData.ParseTimeSeconds(_param.EndTimeText, startSec);
-        var result = _cachedTrack.Evaluate(frame, length, fps, startSec, endSec, _param.StartDistanceKm);
+        var result = _cachedTrack.Evaluate(frame, length, fps, startSec, endSec, _param.StartDistanceKm, _param.UseGpxStartDistance);
 
         return _param.DisplayMode switch
         {

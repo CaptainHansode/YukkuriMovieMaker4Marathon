@@ -104,10 +104,12 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
         double endSec = GpxTrackData.ParseTimeSeconds(_param.EndTimeText, startSec);
         double startKm = _param.StartDistanceKm;
 
+        double markerTotalKm = Math.Clamp(_param.MarkerTotalDistanceKm, 0.0, 1000.0);
+
         int matchedIndex = -1;
         if (statusMessage is null && _cachedTrack is not null)
         {
-            EnsureProjection(path, mapWidth, mapHeight, padding, _param.MarkerInterval, startSec, startKm);
+            EnsureProjection(path, mapWidth, mapHeight, padding, _param.MarkerInterval, markerTotalKm);
             var eval = _cachedTrack.Evaluate(frame, length, fps, startSec, endSec, startKm);
             matchedIndex = eval.MatchedIndex;
         }
@@ -137,8 +139,7 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
             _param.MarkerTextColor,
             fontName,
             (float)Math.Clamp(_param.MarkerFontSize, 4.0, 100.0),
-            startSec,
-            startKm);
+            markerTotalKm);
 
         if (_lastRenderKey == key)
             return;
@@ -193,10 +194,9 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
         float mapHeight,
         float padding,
         GpxMarkerInterval markerInterval,
-        double startSec,
-        double startKm)
+        double markerTotalKm)
     {
-        var projKey = new ProjectionKey(path, _cachedWriteUtc, mapWidth, mapHeight, padding, markerInterval, startSec, startKm);
+        var projKey = new ProjectionKey(path, _cachedWriteUtc, mapWidth, mapHeight, padding, markerInterval, markerTotalKm);
         if (_lastProjectionKey == projKey || _cachedTrack is null)
             return;
 
@@ -289,7 +289,7 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
             _ => 0.0,
         };
 
-        var markers = _cachedTrack.GetDistanceMarkers(intervalKm, startSec, startKm);
+        var markers = _cachedTrack.GetDistanceMarkersByTotalDistance(intervalKm, markerTotalKm);
         var projectedMarkers = new List<ProjectedMarker>(markers.Count);
         for (int i = 0; i < markers.Count; i++)
         {
@@ -553,8 +553,7 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
         float MapHeight,
         float Padding,
         GpxMarkerInterval MarkerInterval,
-        double StartSec,
-        double StartKm);
+        double MarkerTotalKm);
 
     private readonly record struct RenderKey(
         string StatusMessage,
@@ -580,6 +579,5 @@ public sealed class GpxMiniMapShapeSource : IShapeSource
         Color MarkerTextColor,
         string MarkerFontName,
         float MarkerFontSize,
-        double StartSec,
-        double StartKm);
+        double MarkerTotalKm);
 }

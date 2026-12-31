@@ -54,6 +54,8 @@ public sealed class GpxMiniMapShapeParameter : ShapeParameterBase
     private string _markerFontName = "Yu Gothic UI";
     private double _markerFontSize = 13.0;
 
+    private double _markerTotalDistanceKm = 0.0;
+
     [Display(GroupName = "GPX・同期", Name = "GPXファイル")]
     [TextEditor(AcceptsReturn = false)]
     public string GpxFilePath { get => _gpxFilePath; set => Set(ref _gpxFilePath, value); }
@@ -124,6 +126,11 @@ public sealed class GpxMiniMapShapeParameter : ShapeParameterBase
     [Display(GroupName = "距離マーカー", Name = "表示間隔")]
     [EnumComboBox]
     public GpxMarkerInterval MarkerInterval { get => _markerInterval; set => Set(ref _markerInterval, value); }
+
+    [Display(GroupName = "距離マーカー", Name = "マーカー総距離", Description = "コース全体の総距離。0の場合はGPX全体長を基準にし、0より大きい場合はこの総距離をコース全体に比例配分します（スタート／エンドタイム・開始距離の影響を受けません）")]
+    [TextBoxSlider("F2", "km", 0.0, 50.0)]
+    [Range(0.0, 1000.0)]
+    public double MarkerTotalDistanceKm { get => _markerTotalDistanceKm; set => Set(ref _markerTotalDistanceKm, value); }
 
     [Display(GroupName = "距離マーカー", Name = "半径")]
     [TextBoxSlider("F1", "px", 6.0, 30.0)]
@@ -206,6 +213,7 @@ public sealed class GpxMiniMapShapeParameter : ShapeParameterBase
         public Color MarkerTextColor { get; set; } = Colors.White;
         public string MarkerFontName { get; set; } = "Yu Gothic UI";
         public double MarkerFontSize { get; set; } = 13.0;
+        public double MarkerTotalDistanceKm { get; set; }
 
         public SharedData() { }
 
@@ -234,6 +242,7 @@ public sealed class GpxMiniMapShapeParameter : ShapeParameterBase
             MarkerTextColor = p.MarkerTextColor;
             MarkerFontName = p.MarkerFontName;
             MarkerFontSize = p.MarkerFontSize;
+            MarkerTotalDistanceKm = p.MarkerTotalDistanceKm;
         }
 
         public void CopyTo(GpxMiniMapShapeParameter p)
@@ -261,6 +270,7 @@ public sealed class GpxMiniMapShapeParameter : ShapeParameterBase
             p.MarkerTextColor = MarkerTextColor;
             p.MarkerFontName = MarkerFontName;
             p.MarkerFontSize = MarkerFontSize;
+            p.MarkerTotalDistanceKm = MarkerTotalDistanceKm;
         }
     }
 }
